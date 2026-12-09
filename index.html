@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
+    <title>Солнечный Маджонг</title>
+    <!-- Pikabu Games SDK (official) -->
+    <script src="https://games.pikabu.ru/sdk/sdk.js"></script>
+    <style>
+        html, body, #canvas {
+            margin: 0;
+            padding: 0;
+            border: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            color: #fff8eb;
+            background: radial-gradient(circle at 50% 35%, #5fb8d8 0%, #3a7f6d 55%, #1e4238 100%);
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        #canvas {
+            display: block;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        #canvas:focus {
+            outline: none;
+        }
+
+        #status {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 18px;
+            background: radial-gradient(circle at 50% 35%, #69c5e3 0%, #3d8974 58%, #1e4238 100%);
+            z-index: 10;
+            transition: opacity 0.35s ease;
+        }
+
+        #status.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #status-title {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-shadow: 0 3px 10px rgba(20, 45, 35, 0.45);
+        }
+
+        #status-bar-wrap {
+            width: min(320px, 72vw);
+            height: 18px;
+            background: rgba(255, 255, 255, 0.22);
+            border-radius: 999px;
+            padding: 3px;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+
+        #status-bar {
+            width: 8%;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #ffce45 0%, #ff9336 100%);
+            transition: width 0.15s ease-out;
+        }
+
+        #status-notice {
+            display: none;
+            background: rgba(91, 40, 48, 0.92);
+            border: 1px solid #d96b78;
+            border-radius: 12px;
+            padding: 12px 18px;
+            max-width: 80vw;
+            text-align: center;
+            font-size: 14px;
+        }
+    </style>
+    <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body oncontextmenu="return false;">
+    <canvas id="canvas">Ваш браузер не поддерживает HTML5 Canvas.</canvas>
+    <noscript>Пожалуйста, включите JavaScript для запуска игры.</noscript>
+
+    <div id="status">
+        <div id="status-title">Солнечный Маджонг</div>
+        <div id="status-bar-wrap"><div id="status-bar"></div></div>
+        <div id="status-notice"></div>
+    </div>
+
+    <script>
+        // Prevent browser scroll on Arrow keys & Spacebar inside iframe
+        window.addEventListener("keydown", function (e) {
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].indexOf(e.code) !== -1 ||
+                ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].indexOf(e.key) !== -1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        window.__SUNNY_BUILD_TARGET__ = "pikabu";
+
+        (function () {
+            const inIframe = (function () {
+                try { return window.self !== window.top; } catch (_) { return true; }
+            })();
+
+            const bridge = {
+                ready: false,
+                sdkAvailable: false,
+                sdk: null,
+                _gameStartedSent: false,
+                _adInFlight: false,
+                _focusPaused: false,
+                _pauseListener: null,
+                _rewardedSupported: false,
+                _fullscreenSupported: false,
+
+                isFocusPaused: function () {
+                    return !!this._focusPaused;
+                },
+
+                setFocusListener: function (cb) {
+                    this._pauseListener = cb;
+                    if (typeof cb === "function") {
+                        try { cb(this._focusPaused); } catch (e) {}
+                    }
+                },
+
+                _setFocusPaused: function (paused) {
+                    const next = !!paused;
+                    if (this._focusPaused === next) return;
+                    this._focusPaused = next;
+                    if (typeof this._pauseListener === "function") {
+                        try { this._pauseListener(next); } catch (e) {}
+                    }
+                },
+
+                isRewardedSupported: function () {
+                    return !!(this.sdkAvailable && this._rewardedSupported);
+                },
+
+                isFullscreenSupported: function () {
+                    return !!(this.sdkAvailable && this._fullscreenSupported);
+                },
+
+                notifyGameReady: async function (onPause, onResume) {
+                    if (this._gameStartedSent) return;
+                    this._gameStartedSent = true;
+                    if (!this.sdkAvailable || !this.sdk) return;
+
+                    // Optional mobile preloader ad BEFORE gameStarted() per Pikabu docs
+                    try {
+                        if (this.sdk.ads && this.sdk.ads.preloader && this.sdk.ads.preloader.isSupported) {
+                            const canPre = await this.sdk.ads.preloader.canShow();
+                            if (canPre) {
+                                if (typeof onPause === "function") { try { onPause(); } catch (_) {} }
+                                try {
+                                    await this.sdk.ads.preloader.show();
+                                } finally {
+                                    if (typeof onResume === "function") { try { onResume(); } catch (_) {} }
+                                }
+                            }
+                        }
+                    } catch (e) {
+                        console.warn("[PikabuSDK] preloader skipped:", e);
+                    }
+
+                    try {
+                        this.sdk.gameStarted();
+                    } catch (e) {
+                        console.warn("[PikabuSDK] gameStarted err:", e);
+                    }
+                },
+
+                dataGet: function (key) {
+                    if (this.sdkAvailable && this.sdk && this.sdk.storage) {
+                        try {
+                            const val = this.sdk.storage.get(key);
+                            if (val !== undefined && val !== null) {
+                                return typeof val === "string" ? val : JSON.stringify(val);
+                            }
+                        } catch (e) {
+                            console.warn("[PikabuSDK] storage.get fallback:", e);
+                        }
+                    }
+                    try {
+                        const localVal = window.localStorage.getItem(key);
+                        return localVal !== null ? String(localVal) : "";
+                    } catch (e) {
+                        return "";
+                    }
+                },
+
+                dataSet: function (key, value) {
+                    const strVal = String(value);
+                    if (this.sdkAvailable && this.sdk && this.sdk.storage) {
+                        try {
+                            this.sdk.storage.set(key, strVal);
+                            if (typeof this.sdk.storage.flush === "function") {
+                                this.sdk.storage.flush().catch(function () {});
+                            }
+                        } catch (e) {
+                            console.warn("[PikabuSDK] storage.set fallback:", e);
+                        }
+                    }
+                    try {
+                        window.localStorage.setItem(key, strVal);
+                    } catch (e) {}
+                },
+
+                showFullscreen: async function (onStart, onEnd) {
+                    if (this._adInFlight || !this.sdkAvailable || !this.sdk || !this.sdk.ads || !this.sdk.ads.fullscreen || !this.sdk.ads.fullscreen.isSupported) {
+                        if (typeof onEnd === "function") { try { onEnd(); } catch (_) {} }
+                        return;
+                    }
+                    this._adInFlight = true;
+                    let paused = false;
+                    try {
+                        const canShow = await this.sdk.ads.fullscreen.canShow();
+                        if (canShow) {
+                            paused = true;
+                            if (typeof onStart === "function") { try { onStart(); } catch (_) {} }
+                            await this.sdk.ads.fullscreen.show();
+                        }
+                    } catch (e) {
+                        console.warn("[PikabuSDK] fullscreen ad error/adblock:", e);
+                    } finally {
+                        this._adInFlight = false;
+                        if (typeof onEnd === "function") { try { onEnd(paused); } catch (_) {} }
+                    }
+                },
+
+                showRewarded: async function (onStart, onDone) {
+                    if (this._adInFlight || !this.sdkAvailable || !this.sdk || !this.sdk.ads || !this.sdk.ads.rewarded || !this.sdk.ads.rewarded.isSupported) {
+                        if (typeof onDone === "function") { try { onDone(false); } catch (_) {} }
+                        return;
+                    }
+                    this._adInFlight = true;
+                    let earned = false;
+                    try {
+                        const canShow = await this.sdk.ads.rewarded.canShow();
+                        if (canShow) {
+                            if (typeof onStart === "function") { try { onStart(); } catch (_) {} }
+                            const res = await this.sdk.ads.rewarded.show();
+                            earned = !!(res && res.reward === true);
+                        }
+                    } catch (e) {
+                        console.warn("[PikabuSDK] rewarded ad error/adblock:", e);
+                        earned = false;
+                    } finally {
+                        this._adInFlight = false;
+                        if (typeof onDone === "function") { try { onDone(earned); } catch (_) {} }
+                    }
+                },
+
+                fetchProductsAndRestore: async function (onCatalogJson, onRestoreJson) {
+                    if (!this.sdkAvailable || !this.sdk || !this.sdk.store) return;
+                    try {
+                        const products = await this.sdk.store.getProducts();
+                        if (Array.isArray(products) && typeof onCatalogJson === "function") {
+                            onCatalogJson(JSON.stringify(products));
+                        }
+                    } catch (e) {
+                        console.warn("[PikabuSDK] getProducts warning:", e);
+                    }
+                    try {
+                        const purchases = await this.sdk.store.getPurchases();
+                        if (Array.isArray(purchases) && purchases.length > 0 && typeof onRestoreJson === "function") {
+                            onRestoreJson(JSON.stringify(purchases));
+                        }
+                    } catch (e) {
+                        console.warn("[PikabuSDK] getPurchases warning:", e);
+                    }
+                },
+
+                purchaseProduct: async function (productId, onPause, onResult) {
+                    if (!this.sdkAvailable || !this.sdk || !this.sdk.store) {
+                        if (typeof onResult === "function") { try { onResult(false, productId, ""); } catch (_) {} }
+                        return;
+                    }
+                    if (typeof onPause === "function") { try { onPause(); } catch (_) {} }
+                    try {
+                        const res = await this.sdk.store.purchase({ productId: String(productId) });
+                        const ok = !!(res && res.success);
+                        const purchaseId = (ok && res.purchase && res.purchase.purchaseId) ? String(res.purchase.purchaseId) : "";
+                        if (typeof onResult === "function") { try { onResult(ok, String(productId), purchaseId); } catch (_) {} }
+                    } catch (e) {
+                        console.warn("[PikabuSDK] purchase failed/cancelled:", e);
+                        if (typeof onResult === "function") { try { onResult(false, String(productId), ""); } catch (_) {} }
+                    }
+                },
+
+                consumePurchase: function (purchaseId) {
+                    if (!purchaseId || !this.sdkAvailable || !this.sdk || !this.sdk.store) return;
+                    try {
+                        this.sdk.store.consumePurchase({ purchaseId: String(purchaseId) }).catch(function () {});
+                    } catch (e) {}
+                }
+            };
+
+            window.__PKB_BRIDGE__ = bridge;
+
+            // Mandatory Pikabu moderation rule: auto-pause & mute on tab switch / window blur
+            document.addEventListener("visibilitychange", function () {
+                bridge._setFocusPaused(!!document.hidden);
+            });
+            window.addEventListener("blur", function () {
+                bridge._setFocusPaused(true);
+            });
+            window.addEventListener("focus", function () {
+                if (!document.hidden) {
+                    bridge._setFocusPaused(false);
+                }
+            });
+
+            // Initialize PkbSDK inside Pikabu iframe; never hang when opened standalone on GitHub Pages!
+            (async function initPikabuSDK() {
+                try {
+                    if (window.PkbSDK && typeof window.PkbSDK.init === "function") {
+                        const initPromise = window.PkbSDK.init();
+                        // If standalone (not in Pikabu iframe), wait max 1.2s; inside iframe wait up to 5s
+                        const timeoutMs = inIframe ? 5000 : 1200;
+                        const sdk = await Promise.race([
+                            initPromise,
+                            new Promise(function (resolve) { setTimeout(function () { resolve(null); }, timeoutMs); })
+                        ]);
+                        if (sdk) {
+                            bridge.sdk = sdk;
+                            bridge.sdkAvailable = true;
+                            bridge._rewardedSupported = !!(sdk.ads && sdk.ads.rewarded && sdk.ads.rewarded.isSupported);
+                            bridge._fullscreenSupported = !!(sdk.ads && sdk.ads.fullscreen && sdk.ads.fullscreen.isSupported);
+                        }
+                    }
+                } catch (err) {
+                    console.warn("[PikabuSDK] init warning (standalone/offline mode):", err);
+                    bridge.sdkAvailable = false;
+                } finally {
+                    bridge.ready = true;
+                }
+            })();
+        })();
+    </script>
+
+    <script src="index.js"></script>
+    <script>
+        (function () {
+            const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7185188,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+            const ENGINE = new Engine(GODOT_CONFIG);
+            const canvas = document.getElementById('canvas');
+            const statusOverlay = document.getElementById('status');
+            const statusBar = document.getElementById('status-bar');
+            const statusNotice = document.getElementById('status-notice');
+
+            canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+            ENGINE.startGame({
+                onProgress: function (current, total) {
+                    if (total > 0) {
+                        const pct = Math.max(8, Math.min(100, Math.round((current / total) * 100)));
+                        statusBar.style.width = pct + '%';
+                    }
+                }
+            }).then(function () {
+                statusBar.style.width = '100%';
+                statusOverlay.classList.add('hidden');
+                setTimeout(function () { statusOverlay.style.display = 'none'; }, 400);
+                canvas.focus();
+            }).catch(function (err) {
+                statusNotice.style.display = 'block';
+                statusNotice.textContent = (err && err.message) ? err.message : String(err);
+            });
+        })();
+    </script>
+</body>
+</html>
+

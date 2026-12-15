@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
+    <title>Солнечный Маджонг</title>
+    <style>
+        html, body, #canvas {
+            margin: 0;
+            padding: 0;
+            border: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            color: #fff8eb;
+            background: radial-gradient(circle at 50% 35%, #5fb8d8 0%, #3a7f6d 55%, #1e4238 100%);
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        #canvas {
+            display: block;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        #canvas:focus {
+            outline: none;
+        }
+
+        #status {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 18px;
+            background: radial-gradient(circle at 50% 35%, #69c5e3 0%, #3d8974 58%, #1e4238 100%);
+            z-index: 10;
+            transition: opacity 0.35s ease;
+        }
+
+        #status.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #status-title {
+            font-size: 30px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-shadow: 0 3px 10px rgba(20, 45, 35, 0.45);
+        }
+
+        #status-bar-wrap {
+            width: min(320px, 72vw);
+            height: 18px;
+            background: rgba(255, 255, 255, 0.22);
+            border-radius: 999px;
+            padding: 3px;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+
+        #status-bar {
+            width: 8%;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #ffce45 0%, #ff9336 100%);
+            transition: width 0.15s ease-out;
+        }
+
+        #status-notice {
+            display: none;
+            background: rgba(91, 40, 48, 0.92);
+            border: 1px solid #d96b78;
+            border-radius: 12px;
+            padding: 12px 18px;
+            max-width: 80vw;
+            text-align: center;
+            font-size: 14px;
+        }
+    </style>
+    <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body oncontextmenu="return false;">
+    <canvas id="canvas">Ваш браузер не поддерживает HTML5 Canvas.</canvas>
+    <noscript>Пожалуйста, включите JavaScript для запуска игры.</noscript>
+
+    <div id="status">
+        <div id="status-title">Солнечный Маджонг</div>
+        <div id="status-bar-wrap"><div id="status-bar"></div></div>
+        <div id="status-notice"></div>
+    </div>
+
+    <script>
+        window.addEventListener("keydown", function (e) {
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].indexOf(e.code) !== -1 ||
+                ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].indexOf(e.key) !== -1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        // Clean standalone HTML5 target (no third-party portal SDKs)
+        window.__SUNNY_BUILD_TARGET__ = "standalone";
+
+        (function () {
+            const bridge = {
+                _focusPaused: false,
+                _pauseListener: null,
+
+                getLanguage: function () {
+                    try {
+                        const lang = (navigator.language || navigator.userLanguage || "ru").toLowerCase();
+                        return lang.indexOf("en") === 0 ? "en" : "ru";
+                    } catch (_) {
+                        return "ru";
+                    }
+                },
+
+                isFocusPaused: function () {
+                    return !!this._focusPaused;
+                },
+
+                setFocusListener: function (cb) {
+                    this._pauseListener = cb;
+                    if (typeof cb === "function") {
+                        try { cb(this._focusPaused); } catch (_) {}
+                    }
+                },
+
+                _setFocusPaused: function (paused) {
+                    const next = !!paused;
+                    if (this._focusPaused === next) return;
+                    this._focusPaused = next;
+                    if (typeof this._pauseListener === "function") {
+                        try { this._pauseListener(next); } catch (_) {}
+                    }
+                },
+
+                dataGet: function (key) {
+                    try {
+                        return window.localStorage.getItem("sunny_clean_" + key) || "";
+                    } catch (_) {
+                        return "";
+                    }
+                },
+
+                dataSet: function (key, val) {
+                    try {
+                        window.localStorage.setItem("sunny_clean_" + key, String(val));
+                    } catch (_) {}
+                }
+            };
+
+            window.__STANDALONE_BRIDGE__ = bridge;
+
+            document.addEventListener("visibilitychange", function () {
+                bridge._setFocusPaused(!!document.hidden);
+            });
+            window.addEventListener("blur", function () {
+                bridge._setFocusPaused(true);
+            });
+            window.addEventListener("focus", function () {
+                if (!document.hidden) {
+                    bridge._setFocusPaused(false);
+                }
+            });
+        })();
+    </script>
+
+    <script src="index.js"></script>
+    <script>
+        (function () {
+            const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9012644,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+            const ENGINE = new Engine(GODOT_CONFIG);
+            const canvas = document.getElementById('canvas');
+            const statusOverlay = document.getElementById('status');
+            const statusBar = document.getElementById('status-bar');
+            const statusNotice = document.getElementById('status-notice');
+
+            canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+            ENGINE.startGame({
+                onProgress: function (current, total) {
+                    if (total > 0) {
+                        const pct = Math.max(8, Math.min(100, Math.round((current / total) * 100)));
+                        statusBar.style.width = pct + '%';
+                    }
+                }
+            }).then(function () {
+                statusBar.style.width = '100%';
+                statusOverlay.classList.add('hidden');
+                setTimeout(function () { statusOverlay.style.display = 'none'; }, 400);
+                canvas.focus();
+            }).catch(function (err) {
+                statusNotice.style.display = 'block';
+                statusNotice.textContent = (err && err.message) ? err.message : String(err);
+            });
+        })();
+    </script>
+</body>
+</html>
+

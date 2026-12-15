@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
-    <title>Солнечный Маджонг</title>
+    <title>Ферма Маджонг</title>
     <style>
         html, body, #canvas {
             margin: 0;
@@ -54,8 +54,15 @@
             pointer-events: none;
         }
 
+        #status-logo {
+            width: min(210px, 44vw);
+            height: auto;
+            border-radius: 28px;
+            box-shadow: 0 14px 36px rgba(18, 44, 24, 0.45), 0 0 0 4px rgba(255, 244, 200, 0.65);
+        }
+
         #status-title {
-            font-size: 30px;
+            font-size: 32px;
             font-weight: 800;
             letter-spacing: 0.5px;
             text-shadow: 0 3px 10px rgba(20, 45, 35, 0.45);
@@ -98,7 +105,8 @@
     <noscript>Пожалуйста, включите JavaScript для запуска игры.</noscript>
 
     <div id="status">
-        <div id="status-title">Солнечный Маджонг</div>
+        <img id="status-logo" src="index.png" alt="Ферма Маджонг" />
+        <div id="status-title">Ферма Маджонг</div>
         <div id="status-bar-wrap"><div id="status-bar"></div></div>
         <div id="status-notice"></div>
     </div>
@@ -182,7 +190,7 @@
     <script src="index.js"></script>
     <script>
         (function () {
-            const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9012644,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+            const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10369036,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
             const ENGINE = new Engine(GODOT_CONFIG);
             const canvas = document.getElementById('canvas');
             const statusOverlay = document.getElementById('status');
